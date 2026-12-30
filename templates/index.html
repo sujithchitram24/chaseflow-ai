@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChaseFlow AI — Construction Outstanding Items Chaser</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-mark">CF</div>
+      <div>
+        <div class="brand-name">ChaseFlow AI</div>
+        <div class="brand-sub">Construction Outstanding Items Chaser · Human-in-the-Loop</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="simBadge" class="badge badge-safe" title="Addresses end in .example — emails are simulated only">Simulation Only · No Real Mail Sent</span>
+      <span id="engineBadge" class="badge badge-neutral">Offline / Zero-Key Ready</span>
+      <button id="btnExport" class="btn btn-secondary" disabled>Export Updated .xlsx</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Step 1: Upload / Empty State -->
+    <section id="welcomeCard" class="card hero-card">
+      <div class="hero-content">
+        <div class="eyebrow">Step 1 · Load Register Workbook</div>
+        <h1>Track overdue deliverables, flag tricky data gaps, and draft grounded reminder emails.</h1>
+        <p class="muted">
+          Upload an Excel workbook with <code>Register</code>, <code>Contacts</code>, and <code>Settings</code> tabs — or load the bundled sample dataset (42 items across 5 Ontario construction projects).
+        </p>
+        <div class="upload-row">
+          <button id="btnLoadSample" class="btn btn-primary btn-lg">Load Sample Workbook (42 Items)</button>
+          <label class="btn btn-secondary btn-lg file-label">
+            Upload .xlsx File
+            <input id="fileInput" type="file" accept=".xlsx" hidden />
+          </label>
+        </div>
+      </div>
+      <div class="hero-features">
+        <div class="feat-item"><span class="feat-dot dot-red"></span> Exact rule engine &amp; live Settings tweak</div>
+        <div class="feat-item"><span class="feat-dot dot-indigo"></span> Never guesses missing or reversed dates</div>
+        <div class="feat-item"><span class="feat-dot dot-amber"></span> One consolidated email per person (highest stage)</div>
+        <div class="feat-item"><span class="feat-dot dot-green"></span> Fact-check guardrail before PM approval</div>
+      </div>
+    </section>
+
+    <!-- Loaded Dashboard -->
+    <div id="appShell" class="hidden">
+      <!-- Live Settings Bar (Instant finalist demo tweak: 7 -> 10 days!) -->
+      <section class="settings-bar card">
+        <div class="settings-left">
+          <span class="file-pill" id="loadedFilename">Project 1 sample data.xlsx</span>
+          <button id="btnReloadFile" class="btn btn-xs btn-ghost">Reload Sample</button>
+          <label class="btn btn-xs btn-ghost file-label">
+            Replace .xlsx
+            <input id="fileInputReplace" type="file" accept=".xlsx" hidden />
+          </label>
+        </div>
+        <div class="settings-controls">
+          <label class="rule-input">
+            <span>Today</span>
+            <input type="date" id="setToday" />
+          </label>
+          <label class="rule-input highlight-rule" title="Change e.g. 7 → 10 to recalculate all Wait/Reminder/Escalate stages live">
+            <span>Days between reminders</span>
+            <input type="number" id="setDaysBetween" min="0" max="60" />
+          </label>
+          <label class="rule-input">
+            <span>Reminders → Escalate</span>
+            <input type="number" id="setEscThreshold" min="1" max="10" />
+          </label>
+          <label class="rule-input">
+            <span>Heads-up (days)</span>
+            <input type="number" id="setHeadsUp" min="0" max="30" />
+          </label>
+          <button id="btnApplyRules" class="btn btn-primary btn-sm">Apply Rules</button>
+        </div>
+      </section>
+
+      <!-- KPI Row -->
+      <section class="kpi-grid" id="kpiGrid"></section>
+
+      <!-- Data Quality Alert Strip -->
+      <section id="flagBanner" class="flag-banner hidden"></section>
+
+      <!-- Navigation Tabs -->
+      <nav class="tabs" id="mainTabs">
+        <button class="tab active" data-tab="projects">By Project</button>
+        <button class="tab" data-tab="people">By Person</button>
+        <button class="tab" data-tab="emails">Email Studio <span id="tabEmailCount" class="tab-badge">0</span></button>
+        <button class="tab" data-tab="compare">Friendly vs Firm</button>
+        <button class="tab" data-tab="flags">Data Flags <span id="tabFlagCount" class="tab-badge badge-warn">0</span></button>
+        <button class="tab" data-tab="extras">Heads-Up &amp; Reply AI</button>
+        <button class="tab" data-tab="outbox">Outbox &amp; Audit <span id="tabOutboxCount" class="tab-badge badge-ok">0</span></button>
+      </nav>
+
+      <!-- Tab: By Project -->
+      <section id="tab-projects" class="tab-panel active">
+        <div class="panel-header">
+          <div>
+            <h2>Overdue by Project</h2>
+            <p class="muted">Sorted by highest escalation risk. Click a project to view items or mark one received.</p>
+          </div>
+          <div class="filter-group">
+            <label class="inline-check">
+              <input type="checkbox" id="chkOnlyOverdueProj" checked />
+              Show only overdue / flagged / heads-up
+            </label>
+          </div>
+        </div>
+        <div id="projectsContainer" class="stack-lg"></div>
+      </section>
+
+      <!-- Tab: By Person -->
+      <section id="tab-people" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Overdue by Person</h2>
+            <p class="muted">One consolidated email per person at the highest actionable stage. Mixed-stage owners are clearly tagged.</p>
+          </div>
+          <div class="filter-group">
+            <select id="filterRequester" class="select-sm">
+              <option value="ALL">All requesters (PMs)</option>
+            </select>
+            <select id="filterPartyType" class="select-sm">
+              <option value="ALL">All party types</option>
+              <option value="Consultant">Consultant</option>
+              <option value="Municipality">Municipality</option>
+              <option value="Agency">Agency</option>
+              <option value="Internal">Internal</option>
+              <option value="Legal">Legal</option>
+            </select>
+          </div>
+        </div>
+        <div id="peopleContainer" class="stack-md"></div>
+      </section>
+
+      <!-- Tab: Email Studio -->
+      <section id="tab-emails" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Email Draft Studio &amp; Approval</h2>
+            <p class="muted">Every draft is checked by our Grounding Verification Gate against the Excel source before approval. Nothing sends automatically.</p>
+          </div>
+        </div>
+        <div id="emailsContainer" class="stack-lg"></div>
+      </section>
+
+      <!-- Tab: Side-by-Side Friendly vs Firm -->
+      <section id="tab-compare" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Side-by-Side Tone Comparison: Friendly vs Firm / Escalation</h2>
+            <p class="muted">Compare how AI adapts wording, urgency, escalation CC, and blocking impact across stages and internal vs external teams.</p>
+          </div>
+          <div class="filter-group">
+            <select id="compareLeft" class="select-sm"></select>
+            <span class="vs-label">vs</span>
+            <select id="compareRight" class="select-sm"></select>
+          </div>
+        </div>
+        <div id="compareContainer" class="compare-grid"></div>
+      </section>
+
+      <!-- Tab: Data Flags -->
+      <section id="tab-flags" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Data Quality &amp; Risk Flags</h2>
+            <p class="muted">Anomalies are surfaced clearly for human review — the tool never guesses missing emails, due dates, or reversed dates.</p>
+          </div>
+        </div>
+        <div id="flagsContainer" class="stack-md"></div>
+      </section>
+
+      <!-- Tab: Extras (Heads-Up, Weekly Summary, Reply AI) -->
+      <section id="tab-extras" class="tab-panel">
+        <div class="extras-grid">
+          <div class="card">
+            <div class="card-head">
+              <h3>3-Day Heads-Up &amp; Due Today</h3>
+              <span class="badge badge-amber" id="headsUpCountBadge">0 items</span>
+            </div>
+            <p class="muted small">Proactive early warning for open items not yet overdue.</p>
+            <div id="headsUpContainer" class="stack-sm"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>AI Reply Triage (Paste Inbound Email)</h3>
+              <span class="badge badge-indigo">Bonus</span>
+            </div>
+            <p class="muted small">Paste a reply from a consultant or teammate to auto-detect the Item ID, intent, and promised ETA.</p>
+            <div class="sample-replies">
+              <button class="btn btn-xs btn-ghost" onclick="loadSampleReply('received')">Sample: Received</button>
+              <button class="btn btn-xs btn-ghost" onclick="loadSampleReply('delay')">Sample: New ETA</button>
+            </div>
+            <textarea id="replyInput" rows="4" placeholder="Example: Hi Dana, sorry for the delay — attached is the revised grading plan OI-002."></textarea>
+            <div class="row-actions">
+              <button id="btnAnalyzeReply" class="btn btn-primary btn-sm">Analyze Reply</button>
+            </div>
+            <div id="replyResult" class="reply-result hidden"></div>
+          </div>
+        </div>
+
+        <div class="card mt-lg">
+          <div class="card-head">
+            <h3>Weekly Executive Summary (By Project)</h3>
+            <button id="btnCopySummary" class="btn btn-secondary btn-sm">Copy Summary Text</button>
+          </div>
+          <div id="weeklySummaryContainer" class="summary-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab: Outbox & Audit Log -->
+      <section id="tab-outbox" class="tab-panel">
+        <div class="extras-grid">
+          <div class="card">
+            <div class="card-head">
+              <h3>Simulated Outbox (Approved Drafts)</h3>
+              <span class="badge badge-safe">No Real Mail Sent</span>
+            </div>
+            <div id="outboxContainer" class="stack-sm"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h3>Session Audit Log</h3>
+              <span class="badge badge-neutral" id="auditCountBadge">0 events</span>
+            </div>
+            <div id="auditContainer" class="audit-list"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
